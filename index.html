@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chromosome arm explorer</title>
+<meta name="description" content="Browse the protein-coding genes on every human chromosome arm (GRCh38) by cytoband and subcellular localisation, with links to UniProt, Affinage and Harmonizome.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+html{-webkit-text-size-adjust:100%}body{margin:0}img{max-width:100%}[hidden]{display:none!important}
+/* Layout: karyotype picker on top, then one arm at a time as ideogram track + composition bar, then filter rail, gene table and a gene card beside it. */
+:root{
+  --bg:#F5F6F8; --surface:#FFFFFF; --sunk:#ECEEF2; --line:#D5D9E0; --line-soft:#E4E7EC;
+  --fg:#161A22; --fg-2:#4A5262; --fg-3:#737C8C; --link:#3D3FA8; --sel:#161A22; --sel-fg:#FFFFFF;
+  --g25:#C9CDD5; --g50:#9AA1AE; --g75:#6A7282; --g100:#3B4250; --acen:#B5544A; --gvar:#B9BFCA; --stalk:#DDE0E6;
+  --bar-all:#CCD1DA; --bar-hit:#161A22; --mark:#D9363E;
+  --c0:#33478A; --c1:#E1B84B; --c2:#B5382F; --c3:#6FA96B; --c4:#8C5FA8; --c5:#E2793B; --c6:#8F9E3C;
+  --c7:#5C6B7A; --c8:#63C1CF; --c9:#17958C; --c10:#D9607A; --c11:#9AA5AE; --c12:#D8DDE2;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#12151B; --surface:#1A1E26; --sunk:#232832; --line:#353C49; --line-soft:#2A303B;
+  --fg:#E9ECF1; --fg-2:#B3BAC7; --fg-3:#8690A0; --link:#A9ABFF; --sel:#E9ECF1; --sel-fg:#12151B;
+  --g25:#3A4150; --g50:#566072; --g75:#7C8697; --g100:#AEB6C4; --acen:#C96A5F; --gvar:#4A5262; --stalk:#2E3440;
+  --bar-all:#3A4150; --bar-hit:#E9ECF1; --mark:#FF6B6F;
+  --c0:#6F86D6; --c7:#8494A5; --c12:#48505E; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#12151B; --surface:#1A1E26; --sunk:#232832; --line:#353C49; --line-soft:#2A303B;
+  --fg:#E9ECF1; --fg-2:#B3BAC7; --fg-3:#8690A0; --link:#A9ABFF; --sel:#E9ECF1; --sel-fg:#12151B;
+  --g25:#3A4150; --g50:#566072; --g75:#7C8697; --g100:#AEB6C4; --acen:#C96A5F; --gvar:#4A5262; --stalk:#2E3440;
+  --bar-all:#3A4150; --bar-hit:#E9ECF1; --mark:#FF6B6F;
+  --c0:#6F86D6; --c7:#8494A5; --c12:#48505E; color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.45}
+.wrap{max-width:1440px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+a{color:var(--link)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lab{font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-3)}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.top h1{font-family:var(--cond);font-weight:600;font-size:26px;line-height:1.1;margin:0;text-wrap:balance}
+.top p{margin:4px 0 0;color:var(--fg-2);max-width:62ch}
+.find{position:relative;flex:1 1 280px;max-width:420px;min-width:0}
+.find input{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.find ul{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgb(0 0 0 / .18);max-height:340px;overflow:auto}
+.find li button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:4px;cursor:pointer}
+.find li button:hover,.find li button.on{background:var(--sunk)}
+.find li b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.find li span{color:var(--fg-3);font-size:12px;margin-left:auto;white-space:nowrap}
+.find .none{padding:8px;color:var(--fg-3)}
+
+/* karyotype */
+.kary{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px 10px}
+.kary-head{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.kary-head small{color:var(--fg-3)}
+.kary-scroll{overflow-x:auto}
+.kary-row{display:flex;gap:6px;min-width:660px;justify-content:space-between}
+.chr{display:flex;flex-direction:column;align-items:center;flex:1 1 0;min-width:0}
+.chr .pz{height:82px;display:flex;align-items:flex-end}
+.chr .qz{height:92px;display:flex;align-items:flex-start}
+.chr button{width:16px;padding:0;border:1px solid var(--fg-3);cursor:pointer;display:block;background:var(--surface)}
+.chr button.p{border-radius:8px 8px 3px 3px;margin-bottom:2px}
+.chr button.q{border-radius:3px 3px 8px 8px}
+.chr button:hover{border-color:var(--fg)}
+.chr button.on{outline:2px solid var(--mark);outline-offset:2px;border-color:var(--fg)}
+.chr button:disabled{cursor:default;border-style:dashed;border-color:var(--line);background:transparent}
+.chr .n{font-family:var(--mono);font-size:11px;color:var(--fg-2);margin-top:2px}
+
+/* arm panel */
+.arm{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.arm-head{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline}
+.arm-head h2{font-family:var(--cond);font-weight:600;font-size:34px;line-height:1;margin:0}
+.arm-head h2 span{font-size:16px;color:var(--fg-3);font-weight:500;margin-left:6px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0}
+.facts div{display:flex;flex-direction:column}
+.facts dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:15px}
+.swap{margin-left:auto;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 10px;cursor:pointer}
+.swap:hover{border-color:var(--fg-3)}
+#track{width:100%;min-width:0}
+#track svg{display:block;width:100%;height:auto;overflow:visible}
+#track .band{cursor:pointer}
+#track text{font-family:var(--mono);font-size:10px;fill:var(--fg-2)}
+.scope{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--fg-2);min-height:28px}
+.pill{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--fg);border-radius:999px;padding:2px 4px 2px 10px;font-family:var(--mono);font-size:12px;color:var(--fg)}
+.pill button{border:0;background:var(--sunk);border-radius:999px;width:20px;height:20px;line-height:1;cursor:pointer}
+.comp-row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 10px;align-items:center}
+.cbar{display:flex;height:22px;border-radius:3px;overflow:hidden;background:var(--sunk)}
+.cbar.thin{height:10px}
+.cbar button,.cbar i{border:0;padding:0;min-width:1px;display:block}
+.cbar button{cursor:pointer}
+.cbar button.dim{opacity:.25}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px 3px 8px;cursor:pointer;font-size:12.5px}
+.chip:hover{border-color:var(--fg-3)}
+.chip[aria-pressed="true"]{background:var(--sel);color:var(--sel-fg);border-color:var(--sel)}
+.chip .n{font-family:var(--mono);font-size:11.5px;opacity:.75}
+.lc{text-transform:none;letter-spacing:.02em}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;border:1px solid rgb(0 0 0 / .15)}
+
+/* work area */
+.work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+@media (max-width:960px){.work{grid-template-columns:minmax(0,1fr)} .card{order:-1;position:static!important}}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px;min-width:0;display:flex;flex-direction:column}
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px;border-bottom:1px solid var(--line-soft)}
+.filters input[type=search]{flex:1 1 180px;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.filters select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:100%}
+.filters label{display:inline-flex;gap:6px;align-items:center;color:var(--fg-2)}
+.count{margin-left:auto;color:var(--fg-2);font-family:var(--mono);font-size:12.5px}
+.reset{border:0;background:none;color:var(--link);cursor:pointer;text-decoration:underline;padding:0}
+.tbl{overflow:auto;max-height:72vh}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th{position:sticky;top:0;background:var(--surface);z-index:1;text-align:left;padding:0;border-bottom:1px solid var(--line)}
+th button,th span{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 8px;font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-3)}
+th button{cursor:pointer}
+th button:hover{color:var(--fg)}
+td{padding:6px 8px;border-bottom:1px solid var(--line-soft);vertical-align:middle;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--sunk)}
+tbody tr.on{background:var(--sunk);box-shadow:inset 3px 0 0 var(--mark)}
+td.sym{font-weight:600}
+td.sym small{font-weight:400;color:var(--fg-3);font-family:var(--mono);font-size:11px}
+.loc{display:inline-flex;align-items:center;gap:7px}
+.also{display:inline-flex;gap:3px;margin-left:4px}
+.also{gap:4px}
+.also .dot{width:10px;height:10px;cursor:help}
+[data-tip]{cursor:help}
+.cbar button[data-tip]{cursor:pointer}
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--sel);color:var(--sel-fg);padding:3px 8px;border-radius:4px;font-size:12px;line-height:1.4;white-space:nowrap;box-shadow:0 2px 8px rgb(0 0 0 / .25)}
+.tag{font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--fg-2)}
+.tag.warn{border-color:var(--mark);color:var(--mark)}
+td.out a{margin-right:8px;font-size:12.5px}
+td.out a:last-child{margin-right:0}
+.muted{color:var(--fg-3)}
+.more{padding:12px;color:var(--fg-2);border-top:1px solid var(--line-soft)}
+.empty{padding:28px 16px;color:var(--fg-2)}
+
+/* gene card */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;position:sticky;top:calc(12px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (min-width:961px){.card{max-height:calc(100vh - 24px);overflow:auto}}
+#aff{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-soft);padding-top:12px}
+.nar{font-size:13.5px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.nar.clamp{max-height:10.5em;overflow:hidden}
+.nar a{font-family:var(--mono);font-size:11.5px}
+.terms{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.terms .k{color:var(--fg-3);font-size:12.5px;min-width:64px}
+.pbtn{border:1px solid var(--line);background:var(--bg);border-radius:4px;padding:0 6px;font-size:12px;cursor:pointer;font-family:var(--mono)}
+.pbtn:hover{border-color:var(--fg)}
+.card h3{font-family:var(--cond);font-weight:600;font-size:28px;line-height:1.1;margin:0;overflow-wrap:anywhere}
+.card .sub{color:var(--fg-2);font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0}
+.kv dt{color:var(--fg-3);font-size:12.5px}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.copy{border:1px solid var(--line);background:var(--bg);border-radius:4px;padding:0 6px;font-size:11.5px;cursor:pointer;margin-left:6px}
+.locs{display:flex;flex-direction:column;gap:5px}
+.locs div{display:flex;gap:8px;align-items:center}
+.go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.go a{display:flex;flex-direction:column;gap:2px;text-decoration:none;border:1px solid var(--fg);border-radius:6px;padding:8px 7px;color:var(--fg);min-width:0}
+.go a:hover{background:var(--sel);color:var(--sel-fg)}
+.go a b{font-family:var(--cond);font-weight:600;font-size:13.5px}
+.go a small{font-size:11px;opacity:.75;overflow-wrap:anywhere}
+.go span.off{border:1px dashed var(--line);border-radius:6px;padding:9px 10px;color:var(--fg-3);font-size:12px}
+.minor{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.note{color:var(--fg-3);font-size:12.5px;margin:0}
+.foot{color:var(--fg-2);font-size:12.5px;max-width:90ch}
+.foot p{margin:0 0 6px}
+#boot{padding:40px 0;color:var(--fg-2)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Chromosome arm explorer</h1>
+      <p>20,085 human protein-coding genes across 44 chromosome arms, placed on GRCh38 cytobands with their subcellular localisation. Pick an arm, click a band, open a gene.</p>
+    </div>
+    <div class="find">
+      <label class="lab" for="q-all">Find a gene on any arm</label>
+      <input id="q-all" type="search" autocomplete="off" placeholder="Symbol, Ensembl ID or UniProt accession, e.g. MYC">
+      <ul id="q-res" hidden></ul>
+    </div>
+  </header>
+
+  <div id="boot">Loading the gene tables…</div>
+
+  <section class="kary" id="kary" hidden>
+    <div class="kary-head"><span class="lab">Karyotype · choose an arm</span><small>Shade shows protein-coding genes per Mb. Dashed arms carry none.</small></div>
+    <div class="kary-scroll"><div class="kary-row" id="kary-row"></div></div>
+  </section>
+
+  <section class="arm" id="arm" hidden>
+    <div class="arm-head">
+      <h2 id="arm-name"></h2>
+      <dl class="facts" id="arm-facts"></dl>
+      <button class="swap" id="swap" type="button"></button>
+    </div>
+    <div id="track"></div>
+    <div class="scope" id="scope"></div>
+    <div>
+      <div class="comp-row"><span class="lab lc" id="lab-this"></span><div class="cbar" id="cbar"></div></div>
+      <div class="comp-row" id="sib-row" style="margin-top:4px"><span class="lab lc" id="lab-sib"></span><div class="cbar thin" id="cbar-sib"></div></div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="work" id="work" hidden>
+    <div class="list">
+      <div class="filters">
+        <input id="q-arm" type="search" placeholder="Filter this arm by symbol or ID">
+        <select id="f-src" aria-label="Evidence source">
+          <option value="">Any evidence</option><option value="U">UniProt primary</option><option value="G">GO-CC only</option><option value="n">Not annotated</option>
+        </select>
+        <select id="f-conc" aria-label="Agreement between UniProt and GO">
+          <option value="">Any agreement</option><option value="0">Exact</option><option value="1">Partial</option><option value="2">Conflict</option><option value="3">Single source</option><option value="4">None</option>
+        </select>
+        <label><input id="f-mem" type="checkbox"> Membrane-flagged</label>
+        <label><input id="f-sec" type="checkbox"> Match secondary locations</label>
+        <span class="count" id="count"></span>
+        <button class="reset" id="reset" type="button">Clear filters</button>
+      </div>
+      <div class="tbl">
+        <table>
+          <thead><tr>
+            <th><button data-sort="sym" type="button">Gene</button></th>
+            <th><button data-sort="pos" type="button">Band</button></th>
+            <th><button data-sort="pos" type="button">Start, Mb</button></th>
+            <th><button data-sort="len" type="button">Length</button></th>
+            <th><button data-sort="p" type="button">Localisation</button></th>
+            <th><button data-sort="conc" type="button">Agreement</button></th>
+            <th><span>Open in</span></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden>No genes match these filters. Clear a filter or pick another band.</div>
+      </div>
+      <div class="more" id="more" hidden></div>
+    </div>
+    <aside class="card" id="card"></aside>
+  </section>
+
+  <footer class="foot" id="foot" hidden>
+    <p><b>What this is built from.</b> The 44 per-arm localisation tables of the Chromosome Localization Atlas: Ensembl release 116 protein-coding genes on GRCh38, one canonical model per gene. A gene is assigned to the cytoband containing its start coordinate. Band spans are full UCSC cytoband spans, 1-based inclusive.</p>
+    <p><b>Localisation.</b> UniProt reviewed entries are the primary channel and GO Cellular Component the secondary, both mapped to 12 compartments. Agreement compares the two channels per gene.</p>
+    <p><b>Things to know.</b> 13p, 14p, 15p and 22p carry no protein-coding genes; 21p carries one (TPTE). Eighteen pseudoautosomal genes appear on both X and Y. Outbound links are built from the gene symbol or accession; Affinage covers about 19,300 genes and Harmonizome its own gene set, so a few links may not resolve, and unnamed loci have no symbol to link by. The Affinage mechanism summary in the gene card is fetched live from Affinage's public API when you open a gene, so it needs an internet connection; it is written by Affinage's literature pipeline, so check the cited papers.</p>
+  </footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>n.toLocaleString('en-US');
+const mb=(n,d=2)=>(n/1e6).toFixed(d);
+const SRC={U:'UniProt',G:'GO-CC',n:'none'};
+const CONCL=['Exact','Partial','Conflict','Single source','None'];
+const STAIN={gneg:'var(--surface)',gpos25:'var(--g25)',gpos50:'var(--g50)',gpos75:'var(--g75)',gpos100:'var(--g100)',acen:'var(--acen)',gvar:'var(--gvar)',stalk:'var(--stalk)'};
+const CHR=[...Array(22)].map((_,i)=>String(i+1)).concat(['X','Y']);
+let COMP=[],BANDS={},ARM={},byArm={},ALL=[];const SYM={};
+const st={arm:null,band:null,comps:new Set(),src:'',conc:'',mem:false,sec:false,q:'',sort:'pos',dir:1,sel:null,limit:400};
+
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+async function boot(){
+  try{
+    const meta=window.ATLAS_META, genes=window.ATLAS_GENES;
+    if(!meta||!genes) throw new Error('data.js is missing; keep it in the same folder as index.html');
+    COMP=meta.comp;
+    for(const [c,name,s,e,stain] of meta.bands){(BANDS[c]=BANDS[c]||[]).push({name,s,e,stain,arm:name[0]})}
+    for(const c of CHR){for(const a of 'pq'){
+      const bs=BANDS[c].filter(b=>b.arm===a); const id=c+a;
+      ARM[id]={id,chr:c,a,s:bs[0].s,e:bs[bs.length-1].e,bands:bs}; byArm[id]=[];
+    }}
+    ALL=genes.map(g=>({arm:g[0],sym:g[1],id:g[2],s:g[3],e:g[4],band:g[5],str:g[6],p:g[7],src:g[8],sec:g[9],up:g[10],go:g[11],acc:g[12],raw:g[13],mem:g[14],conc:g[15],named:!/^ENSG\d/.test(g[1])}));
+    for(const g of ALL){byArm[g.arm].push(g); if(g.named&&!SYM[g.sym]) SYM[g.sym]=g}
+    for(const id in byArm) byArm[id].sort((a,b)=>a.s-b.s);
+  }catch(err){ $('#boot').textContent='The gene tables could not be loaded ('+err.message+'). Reload the page to try again.'; return }
+  $('#boot').hidden=true; for(const id of ['kary','arm','work','foot']) $('#'+id).hidden=false;
+  buildKary(); wire();
+  const h=location.hash.slice(1); const saved=store('arm');
+  if(!routeHash(h)) go(byArm[saved]&&byArm[saved].length?saved:'8q');
+}
+
+function routeHash(h){
+  if(!h) return false;
+  if(byArm[h]&&byArm[h].length){go(h);return true}
+  const m=/^gene-(ENSG\d+)$/.exec(h);
+  if(m){const g=ALL.find(x=>x.id===m[1]); if(g){go(g.arm,g);return true}}
+  return false;
+}
+
+function buildKary(){
+  const maxLen=Math.max(...CHR.map(c=>Math.max(ARM[c+'p'].e-ARM[c+'p'].s, ARM[c+'q'].e-ARM[c+'q'].s)));
+  const dens=id=>byArm[id].length/((ARM[id].e-ARM[id].s)/1e6);
+  const maxD=Math.max(...Object.keys(ARM).map(dens));
+  const px=len=>Math.max(6,Math.round(len/maxLen*88));
+  $('#kary-row').innerHTML=CHR.map(c=>{
+    const b=a=>{const id=c+a,A=ARM[id],n=byArm[id].length,h=px(A.e-A.s);
+      const shade=n?Math.round(8+72*Math.sqrt(dens(id)/maxD)):0;
+      return `<button type="button" class="${a}" data-arm="${id}" ${n?'':'disabled'} style="height:${h}px;${n?`background:color-mix(in srgb,var(--fg) ${shade}%,var(--surface))`:''}" title="${id} · ${n?fmt(n)+' genes':'no protein-coding genes'}" aria-label="${id}, ${n} genes"></button>`};
+    return `<div class="chr"><div class="pz">${b('p')}</div><div class="qz">${b('q')}</div><div class="n">${c}</div></div>`}).join('');
+  $('#kary-row').addEventListener('click',e=>{const b=e.target.closest('button[data-arm]'); if(b&&!b.disabled) go(b.dataset.arm)});
+}
+
+function go(arm,gene){
+  if(arm!==st.arm){st.arm=arm;st.band=null;st.comps.clear();st.q='';$('#q-arm').value='';st.limit=400}
+  st.sel=gene||null;
+  if(gene&&!pass(gene)){st.band=null;st.comps.clear();st.src='';st.conc='';st.mem=false;st.q='';syncControls()}
+  store('arm',arm);
+  const want=gene?'gene-'+gene.id:arm;
+  if(location.hash.slice(1)!==want){try{history.replaceState(null,'','#'+want)}catch(e){location.hash=want}}
+  render();
+  if(gene){const tr=document.getElementById('r-'+gene.id); if(tr) tr.scrollIntoView({block:'nearest'})}
+}
+
+function syncControls(){$('#q-arm').value=st.q;$('#f-src').value=st.src;$('#f-conc').value=st.conc;$('#f-mem').checked=st.mem;$('#f-sec').checked=st.sec}
+
+function passNoBandComp(g){
+  if(st.src&&g.src!==st.src) return false;
+  if(st.conc!==''&&g.conc!==+st.conc) return false;
+  if(st.mem&&!g.mem) return false;
+  if(st.q){const q=st.q.toUpperCase(); if(!(g.sym.toUpperCase().includes(q)||g.id.includes(q)||g.acc.toUpperCase()===q)) return false}
+  return true;
+}
+function compHit(g){ if(!st.comps.size) return true; if(st.comps.has(g.p)) return true; return st.sec&&(g.sec.some(c=>st.comps.has(c))||g.go.some(c=>st.comps.has(c))||g.up.some(c=>st.comps.has(c))) }
+function pass(g){ return (!st.band||g.band===st.band)&&compHit(g)&&passNoBandComp(g) }
+
+function render(){
+  const A=ARM[st.arm], genes=byArm[st.arm];
+  document.querySelectorAll('#kary-row button').forEach(b=>b.classList.toggle('on',b.dataset.arm===st.arm));
+  const used=new Set(genes.map(g=>g.band));
+  $('#arm-name').innerHTML=`${esc(st.arm)}<span>chromosome ${esc(A.chr)}, ${A.a==='p'?'short':'long'} arm</span>`;
+  const un=genes.filter(g=>g.p===12).length;
+  $('#arm-facts').innerHTML=[['Genes',fmt(genes.length)],['Span, GRCh38',mb(A.s,1)+'–'+mb(A.e,1)+' Mb'],['Bands with genes',used.size+' of '+A.bands.length],['Not annotated',un+' ('+(100*un/genes.length).toFixed(1)+'%)']]
+    .map(([k,v])=>`<div><dt class="lab">${k}</dt><dd>${v}</dd></div>`).join('');
+  const sib=A.chr+(A.a==='p'?'q':'p'), sw=$('#swap');
+  sw.hidden=!byArm[sib].length; sw.textContent='Switch to '+sib+' →'; sw.onclick=()=>go(sib);
+  const hits=genes.filter(pass);
+  drawTrack(A,genes,hits);
+  // scope line
+  const bd=st.band&&A.bands.find(b=>b.name===st.band);
+  $('#scope').innerHTML=bd?`<span>Showing band</span><span class="pill">${esc(A.chr+bd.name)} · ${mb(bd.s,1)}–${mb(bd.e,1)} Mb<button type="button" id="band-x" aria-label="Clear band">×</button></span><span>${fmt(genes.filter(g=>g.band===st.band).length)} genes start here</span>`
+    :`<span>Click a band on the ideogram to narrow to it. Bars count genes by start position; dark bars are the genes matching the current filters.</span>`;
+  const bx=$('#band-x'); if(bx) bx.onclick=()=>{st.band=null;render()};
+  // composition (scope = band if set, with the non-compartment filters applied)
+  const scope=genes.filter(g=>(!st.band||g.band===st.band)&&passNoBandComp(g));
+  const cnt=new Array(13).fill(0); for(const g of scope) cnt[g.p]++;
+  $('#lab-this').textContent=st.band?A.chr+st.band:st.arm;
+  $('#cbar').innerHTML=cnt.map((n,i)=>n?`<button type="button" data-c="${i}" class="${st.comps.size&&!st.comps.has(i)?'dim':''}" style="flex:${n} 1 0;background:var(--c${i})" data-tip="${esc(COMP[i])}: ${n} (${(100*n/scope.length).toFixed(1)}%)" aria-label="${esc(COMP[i])}, ${n} genes"></button>`:'').join('');
+  const sg=byArm[sib]; $('#sib-row').hidden=!sg.length;
+  if(sg.length){const c2=new Array(13).fill(0); for(const g of sg) c2[g.p]++; $('#lab-sib').textContent=sib;
+    $('#cbar-sib').innerHTML=c2.map((n,i)=>n?`<i style="flex:${n} 1 0;background:var(--c${i})" data-tip="${esc(COMP[i])}: ${n} (${(100*n/sg.length).toFixed(1)}%)"></i>`:'').join('')}
+  $('#chips').innerHTML=COMP.map((c,i)=>cnt[i]||st.comps.has(i)?`<button type="button" class="chip" data-c="${i}" aria-pressed="${st.comps.has(i)}"><span class="dot" style="background:var(--c${i})"></span>${esc(c)}<span class="n">${cnt[i]}</span></button>`:'').join('');
+  renderRows(hits,genes.length); renderCard();
+}
+
+function drawTrack(A,genes,hits){
+  const W=Math.max(320,Math.round($('#track').clientWidth)||900), padL=4,padR=4, iw=W-padL-padR;
+  const x=p=>padL+(p-A.s)/(A.e-A.s)*iw;
+  const nb=Math.max(20,Math.floor(iw/5)), bw=iw/nb, all=new Array(nb).fill(0), hit=new Array(nb).fill(0);
+  const bi=g=>Math.min(nb-1,Math.max(0,Math.floor((g.s-A.s)/(A.e-A.s)*nb)));
+  for(const g of genes) all[bi(g)]++; for(const g of hits) hit[bi(g)]++;
+  const mx=Math.max(1,...all), H0=64, yb=70, ih=22, y2=yb+8;
+  let s=`<svg viewBox="0 0 ${W} 150" role="img" aria-label="Gene density and cytobands along ${A.id}">`;
+  s+=`<text x="${padL}" y="10">max ${mx} genes per ${(( A.e-A.s)/nb/1e6).toFixed(2)} Mb bin</text>`;
+  for(let i=0;i<nb;i++){ if(!all[i]) continue; const h=all[i]/mx*H0, hh=hit[i]/mx*H0, bx=padL+i*bw;
+    s+=`<rect x="${bx.toFixed(1)}" y="${(yb-h).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--bar-all)"/>`;
+    if(hh) s+=`<rect x="${bx.toFixed(1)}" y="${(yb-hh).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${hh.toFixed(1)}" fill="var(--bar-hit)"/>`}
+  let lastLabelEnd=-1;
+  for(const b of A.bands){ const x0=x(b.s), w=Math.max(1,x(b.e)-x0), on=st.band===b.name;
+    const n=genes.filter(g=>g.band===b.name).length;
+    s+=`<rect class="band" data-band="${b.name}" x="${x0.toFixed(1)}" y="${y2}" width="${w.toFixed(1)}" height="${ih}" fill="${STAIN[b.stain]||'var(--surface)'}" stroke="${on?'var(--mark)':'var(--fg-3)'}" stroke-width="${on?2.5:0.7}" ${b.stain==='acen'?'rx="8"':''}><title>${A.chr}${b.name} · ${mb(b.s,1)}–${mb(b.e,1)} Mb · ${n} genes</title></rect>`;
+    const lw=b.name.length*6.2+4, cx=x0+w/2;
+    if(w>=lw&&cx-lw/2>lastLabelEnd){ s+=`<text x="${cx.toFixed(1)}" y="${y2+ih+13}" text-anchor="middle"${on?' font-weight="600" fill="var(--fg)"':''}>${b.name}</text>`; lastLabelEnd=cx+lw/2 } }
+  // axis
+  const span=(A.e-A.s)/1e6, target=Math.max(2,Math.floor(iw/90)); let step=[1,2,5,10,20,25,50].find(v=>span/v<=target)||50;
+  const ya=y2+ih+22;
+  s+=`<line x1="${padL}" x2="${W-padR}" y1="${ya}" y2="${ya}" stroke="var(--line)"/>`;
+  for(let t=Math.ceil(A.s/1e6/step)*step;t<=A.e/1e6;t+=step){const tx=x(t*1e6); if(tx<padL+14||tx>W-padR-14) continue;
+    s+=`<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${ya}" y2="${ya+4}" stroke="var(--fg-3)"/><text x="${tx.toFixed(1)}" y="${ya+15}" text-anchor="middle">${t} Mb</text>`}
+  if(st.sel&&st.sel.arm===A.id){const gx=x(st.sel.s);
+    s+=`<line x1="${gx.toFixed(1)}" x2="${gx.toFixed(1)}" y1="14" y2="${y2+ih}" stroke="var(--mark)" stroke-width="1.5"/><text x="${Math.min(W-padR-2,Math.max(padL+2,gx)).toFixed(1)}" y="${ya+30}" text-anchor="${gx>W*0.85?'end':gx<W*0.15?'start':'middle'}" fill="var(--mark)" font-weight="600">${esc(st.sel.sym)}</text>`}
+  s+='</svg>'; $('#track').innerHTML=s;
+}
+
+function links(g){
+  const u=g.acc?`https://www.uniprot.org/uniprotkb/${g.acc}/entry`
+    :'https://www.uniprot.org/uniprotkb?query='+encodeURIComponent(g.named?`(gene_exact:${g.sym}) AND (organism_id:9606)`:`(xref:ensembl-${g.id})`);
+  const s=encodeURIComponent(g.sym);
+  return {uni:u, aff:g.named?`https://affinage.wi.mit.edu/gene/${s}`:'', har:g.named?`https://maayanlab.cloud/Harmonizome/gene/${s}`:'',
+    ens:`https://www.ensembl.org/Homo_sapiens/Gene/Summary?g=${g.id}`, hpa:`https://www.proteinatlas.org/${g.id}`, gc:g.named?`https://www.genecards.org/cgi-bin/carddisp.pl?gene=${s}`:''};
+}
+const A_=(href,t)=>href?`<a href="${href}" target="_blank" rel="noopener">${t}</a>`:'';
+
+function renderRows(hits,total){
+  const k=st.sort,d=st.dir, key={sym:g=>g.sym,pos:g=>g.s,len:g=>g.e-g.s,p:g=>g.p,conc:g=>g.conc}[k];
+  const rows=hits.slice().sort((a,b)=>{const x=key(a),y=key(b); return (x<y?-1:x>y?1:a.s-b.s)*d});
+  const shown=rows.slice(0,st.limit);
+  $('#rows').innerHTML=shown.map(g=>{const L=links(g);
+    const also=[...new Set(g.sec)].map(c=>`<span class="dot" style="background:var(--c${c})" data-tip="Also: ${esc(COMP[c])}" role="img" aria-label="Also ${esc(COMP[c])}"></span>`).join('');
+    return `<tr id="r-${g.id}" data-id="${g.id}" tabindex="0" class="${st.sel&&st.sel.id===g.id?'on':''}">
+<td class="sym">${g.named?esc(g.sym):`<small>${esc(g.sym)}</small>`}</td>
+<td class="mono">${esc(g.band)}</td><td class="mono">${mb(g.s,3)} ${g.str>0?'+':'−'}</td><td class="mono">${((g.e-g.s+1)/1000).toFixed(1)} kb</td>
+<td><span class="loc"><span class="dot" style="background:var(--c${g.p})"></span>${esc(COMP[g.p])}${also?`<span class="also">${also}</span>`:''}</span></td>
+<td><span class="tag${g.conc===2?' warn':''}">${CONCL[g.conc]}</span></td>
+<td class="out">${A_(L.uni,'UniProt')}${A_(L.aff,'Affinage')}${A_(L.har,'Harmonizome')}</td></tr>`}).join('');
+  $('#empty').hidden=rows.length>0;
+  $('#count').textContent=fmt(rows.length)+' of '+fmt(total)+' genes';
+  const m=$('#more'); m.hidden=rows.length<=st.limit;
+  if(!m.hidden){m.innerHTML=`Showing the first ${fmt(st.limit)}. <button class="reset" type="button" id="show-all">Show all ${fmt(rows.length)}</button>`; $('#show-all').onclick=()=>{st.limit=1e6;render()}}
+  document.querySelectorAll('th button').forEach(b=>b.setAttribute('aria-sort',b.dataset.sort===k?(d>0?'ascending':'descending'):'none'));
+}
+
+function renderCard(){
+  const g=st.sel, el=$('#card');
+  if(!g){el.innerHTML=`<span class="lab">Gene</span><p class="note" style="font-size:14px;color:var(--fg-2)">Select a gene in the table to see its position, both localisation channels, and links to its UniProt, Affinage and Harmonizome pages.</p>`;return}
+  const L=links(g), A=ARM[g.arm], coord=`chr${A.chr}:${fmt(g.s)}-${fmt(g.e)}`;
+  const list=a=>a.length?a.map(c=>`<div><span class="dot" style="background:var(--c${c})"></span>${esc(COMP[c])}</div>`).join(''):'<div class="muted">No location recorded</div>';
+  const big=(href,name,sub)=>href?`<a href="${href}" target="_blank" rel="noopener"><b>${name}</b><small>${esc(sub)}</small></a>`:`<span class="off">${name}: no gene symbol to link by</span>`;
+  el.innerHTML=`<div><span class="lab">Gene · <span class="lc">${esc(A.chr+g.band)}</span></span><h3>${esc(g.sym)}</h3><div class="sub">${esc(g.id)}${g.acc?' · '+esc(g.acc):''}</div></div>
+<div class="go">${big(L.uni,'UniProt',g.acc||'search')}${big(L.aff,'Affinage','mechanism')}${big(L.har,'Harmonizome','datasets')}</div>
+<dl class="kv">
+<dt>Position</dt><dd class="mono">${coord}<button class="copy" type="button" id="copy">Copy</button></dd>
+<dt>Strand</dt><dd>${g.str>0?'Forward (+)':'Reverse (−)'}</dd>
+<dt>Length</dt><dd class="mono">${fmt(g.e-g.s+1)} bp</dd>
+<dt>Band</dt><dd class="mono">${esc(A.chr+g.band)}</dd>
+<dt>Primary</dt><dd><span class="loc"><span class="dot" style="background:var(--c${g.p})"></span><b>${esc(COMP[g.p])}</b></span> <span class="muted">${g.src==='n'?'':'from '+SRC[g.src]}</span></dd>
+<dt>Agreement</dt><dd><span class="tag${g.conc===2?' warn':''}">${CONCL[g.conc]}</span>${g.mem?' <span class="tag">membrane</span>':''}</dd>
+</dl>
+<div><span class="lab">UniProt subcellular location</span><div class="locs">${list(g.up)}</div>${g.raw?`<p class="note" style="margin-top:4px">UniProt wording: ${esc(g.raw)}</p>`:''}</div>
+<div><span class="lab">GO cellular component</span><div class="locs">${list(g.go)}</div></div>
+<div id="aff" hidden></div>
+<div><span class="lab">Also open in</span><div class="minor">${A_(L.ens,'Ensembl')}${A_(L.hpa,'Human Protein Atlas')}${A_(L.gc,'GeneCards')}</div></div>`;
+  $('#copy').onclick=function(){const b=this,t=coord.replace(/,/g,'');
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent='Copied'},()=>{const r=document.createRange();r.selectNodeContents(b.parentNode.firstChild);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected'})};
+  loadAffinage(g);
+}
+
+
+// ---- Affinage mechanism summary, live through the viewer's connector ----
+const AFF='Mit MCP', WEEK=6048e5; let mcpP=null, affDenied=false; const affCache=new Map();
+const mk=(tag,cls,txt)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e};
+let affOff=false;
+const AFF_API='https://affinage.wi.mit.edu/api/', AFF_PATH={get_mechanistic_narrative:'mechanistic_narrative',get_mechanism_profile:'mechanism_profile'};
+function getMcp(){ return Promise.resolve({ callTool: async (server,tool,input)=>{
+  let r; try{ r=await fetch(AFF_API+AFF_PATH[tool]+'/'+encodeURIComponent(input.symbol),{headers:{Accept:'application/json'}}) }catch(e){ throw {code:'unreachable'} }
+  if(r.status===404) return {payload:{error:'not found'}};
+  if(!r.ok) throw {code:'server_unavailable'};
+  return {payload:await r.json()} } }) }
+async function affCall(mcp,tool,sym,tried){
+  try{ const r=await mcp.callTool(AFF,tool,{symbol:sym},{cache:{staleTime:WEEK,gcTime:WEEK}});
+    let p=r&&r.payload; if(typeof p==='string'){ try{p=JSON.parse(p)}catch(e){} } return p }
+  catch(err){ if(err&&err.retryable&&!tried){ await new Promise(r=>setTimeout(r,Math.min(err.retryAfterMs||1500,8000)+Math.random()*600)); return affCall(mcp,tool,sym,true) } throw err }
+}
+function affFetch(mcp,sym){
+  if(!affCache.has(sym)){
+    const p=(async()=>{ const n=await affCall(mcp,'get_mechanistic_narrative',sym); let pr=null;
+      if(n&&!n.error){ try{ pr=await affCall(mcp,'get_mechanism_profile',sym) }catch(e){ pr=null } } return {n,pr} })();
+    p.catch(()=>affCache.delete(sym)); affCache.set(sym,p) }
+  return affCache.get(sym);
+}
+function affBox(g){ const b=$('#aff'); if(!b||!st.sel||st.sel.id!==g.id) return null; b.hidden=false; b.textContent=''; b.append(mk('span','lab','Affinage mechanism')); return b }
+function affNote(g,text,retry){ const b=affBox(g); if(!b) return; b.append(mk('p','note',text));
+  if(retry){ const r=mk('button','copy','Try again'); r.type='button'; r.style.cssText='margin:0;align-self:flex-start;padding:3px 8px'; r.onclick=()=>{affDenied=false;affOff=false;loadAffinage(g)}; b.append(r) } }
+function affErr(g,err){ const c=err&&err.code;
+  if(c==='unreachable'){ affOff=true; return affNote(g,'This page could not reach the Affinage API from your browser. The Affinage button above still opens the gene page.',true) }
+  if(c==='not_in_manifest'||c==='approval_required'||c==='consent_required'){ affDenied=true; return affNote(g,'Affinage summaries are not allowed for this view. Allow the connector when asked to see them here.',true) }
+  if(c==='blocked_by_policy'||c==='not_granted'||c==='capability_disabled'||c==='capability_removed') return affNote(g,'Affinage summaries are unavailable in this view. The Affinage button above still opens the gene page.');
+  if(c==='held_export') return affNote(g,(err.message||'Affinage summaries are unavailable in this view.'));
+  if(c==='server_unavailable'||c==='rate_limited') return affNote(g,'Affinage did not answer just now.',true);
+  if(c==='tool_error') return affNote(g,'Affinage returned an error for '+g.sym+'.',true);
+  if(c==='user_changed') return;
+  affNote(g,'The Affinage summary could not be loaded.',true);
+}
+function affShow(g,d){ const b=affBox(g); if(!b) return; const n=d.n||{};
+  if(n.error||!n.mechanistic_narrative){ b.append(mk('p','note','Affinage has no record under the symbol '+g.sym+'.')); return }
+  if(n.resolved_from) b.append(mk('p','note','Affinage files this gene as '+String(n.gene||'')+'.'));
+  if(n.audit_flag){ const t=mk('span','tag warn','Flagged by Affinage quality checks'); t.style.alignSelf='flex-start'; b.append(t) }
+  const p=mk('p','nar clamp'), txt=String(n.mechanistic_narrative), re=/PMID:\s*(\d+)/g; let i=0,m;
+  while((m=re.exec(txt))){ p.append(txt.slice(i,m.index)); const a=mk('a',null,m[0]); a.href='https://pubmed.ncbi.nlm.nih.gov/'+m[1]+'/'; a.target='_blank'; a.rel='noopener'; p.append(a); i=m.index+m[0].length }
+  p.append(txt.slice(i)); b.append(p);
+  const more=mk('button','reset','Show the full summary'); more.type='button'; more.style.alignSelf='flex-start';
+  more.onclick=()=>{ const c=p.classList.toggle('clamp'); more.textContent=c?'Show the full summary':'Show less' }; b.append(more);
+  const pr=d.pr;
+  if(pr&&!pr.error){
+    const row=(k,items,fn)=>{ if(!Array.isArray(items)||!items.length) return; const r=mk('div','terms'); r.append(mk('span','k',k)); for(const it of items.slice(0,12)) r.append(fn(it)); b.append(r) };
+    const term=t=>mk('span','tag',String(t&&t.term_label||t));
+    row('Activity',pr.molecular_activity,term); row('Pathways',pr.pathway,term);
+    row('Partners',pr.partners,s=>{ s=String(s); const h=SYM[s]; if(!h) return mk('span','tag',s);
+      const x=mk('button','pbtn',s); x.type='button'; x.title='Open '+s+' on '+h.arm; x.onclick=()=>go(h.arm,h); return x });
+    row('Complexes',pr.complexes,s=>mk('span','tag',String(s)));
+  }
+  b.append(mk('p','note','Written by Affinage from the published literature. Partner buttons jump to that gene here.'));
+}
+async function loadAffinage(g){
+  if(!g.named) return;
+  const mcp=await getMcp(); if(!mcp) return;
+  if(affOff) return affNote(g,'This page could not reach the Affinage API from your browser. The Affinage button above still opens the gene page.',true);
+  if(affDenied) return affNote(g,'Affinage summaries are not allowed for this view. Allow the connector when asked to see them here.',true);
+  if(!affBox(g)) return; $('#aff').append(mk('p','note','Asking Affinage about '+g.sym+'…'));
+  try{ affShow(g,await affFetch(mcp,g.sym)) }catch(err){ affErr(g,err) }
+}
+
+function wire(){
+  const tip=mk('div'); tip.id='tip'; tip.hidden=true; document.body.append(tip); let tipT;
+  const showTip=t=>{ tip.textContent=t.dataset.tip; tip.hidden=false; const r=t.getBoundingClientRect(), w=tip.offsetWidth, h=tip.offsetHeight;
+    const x=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2)); let y=r.top-h-6; if(y<4) y=r.bottom+6; tip.style.left=x+'px'; tip.style.top=y+'px' };
+  document.addEventListener('mouseover',e=>{ const t=e.target.closest&&e.target.closest('[data-tip]'); if(t) showTip(t); else tip.hidden=true });
+  document.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse') return; const t=e.target.closest&&e.target.closest('[data-tip]'); if(!t){tip.hidden=true;return} showTip(t); clearTimeout(tipT); tipT=setTimeout(()=>{tip.hidden=true},2000) });
+  document.addEventListener('scroll',()=>{tip.hidden=true},true);
+  $('#track').addEventListener('click',e=>{const b=e.target.closest('.band'); if(!b)return; st.band=st.band===b.dataset.band?null:b.dataset.band; st.limit=400; render()});
+  const tog=e=>{const b=e.target.closest('[data-c]'); if(!b)return; const c=+b.dataset.c; st.comps.has(c)?st.comps.delete(c):st.comps.add(c); render()};
+  $('#cbar').addEventListener('click',tog); $('#chips').addEventListener('click',tog);
+  $('#q-arm').addEventListener('input',e=>{st.q=e.target.value.trim();render()});
+  $('#f-src').addEventListener('change',e=>{st.src=e.target.value;render()});
+  $('#f-conc').addEventListener('change',e=>{st.conc=e.target.value;render()});
+  $('#f-mem').addEventListener('change',e=>{st.mem=e.target.checked;render()});
+  $('#f-sec').addEventListener('change',e=>{st.sec=e.target.checked;render()});
+  $('#reset').addEventListener('click',()=>{st.band=null;st.comps.clear();st.src='';st.conc='';st.mem=false;st.sec=false;st.q='';syncControls();render()});
+  document.querySelector('thead').addEventListener('click',e=>{const b=e.target.closest('button[data-sort]'); if(!b)return; const k=b.dataset.sort; if(st.sort===k) st.dir=-st.dir; else {st.sort=k;st.dir=1} render()});
+  const pick=tr=>{const g=byArm[st.arm].find(x=>x.id===tr.dataset.id); if(g) go(st.arm,st.sel&&st.sel.id===g.id?null:g)};
+  $('#rows').addEventListener('click',e=>{if(e.target.closest('a'))return; const tr=e.target.closest('tr'); if(tr) pick(tr)});
+  $('#rows').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr')) pick(e.target)});
+  // genome-wide finder
+  const inp=$('#q-all'), res=$('#q-res'); let found=[];
+  const search=()=>{const q=inp.value.trim().toUpperCase(); if(q.length<2){res.hidden=true;return}
+    const a=[],b=[]; for(const g of ALL){const s=g.sym.toUpperCase(); if(s===q||g.id===q||g.acc.toUpperCase()===q) a.unshift(g); else if(s.startsWith(q)) a.push(g); else if(b.length<12&&(s.includes(q)||g.id.includes(q))) b.push(g)}
+    found=a.concat(b).slice(0,12);
+    res.innerHTML=found.length?found.map((g,i)=>`<li><button type="button" data-i="${i}" class="${i?'':'on'}"><b>${esc(g.sym)}</b><span>${esc(ARM[g.arm].chr+g.band)} · ${esc(COMP[g.p])}</span></button></li>`).join(''):'<li class="none">No gene matches that text.</li>';
+    res.hidden=false};
+  const choose=i=>{const g=found[i]; if(!g)return; res.hidden=true; inp.value=g.sym; go(g.arm,g); $('#arm').scrollIntoView({block:'start',behavior:'smooth'})};
+  inp.addEventListener('input',search); inp.addEventListener('focus',search);
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();choose(0)} if(e.key==='Escape') res.hidden=true});
+  res.addEventListener('click',e=>{const b=e.target.closest('button[data-i]'); if(b) choose(+b.dataset.i)});
+  document.addEventListener('click',e=>{if(!e.target.closest('.find')) res.hidden=true});
+  addEventListener('hashchange',()=>routeHash(location.hash.slice(1)));
+  let rt; addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(st.arm){const A=ARM[st.arm],g=byArm[st.arm];drawTrack(A,g,g.filter(pass))}},120)});
+}
+boot();
+})();
+</script>
+</body>
+</html>
