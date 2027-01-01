@@ -18,6 +18,16 @@ in the repository go to Settings → Pages, choose "Deploy from a branch", pick 
 `https://<your-user-name>.github.io/<repository-name>/`. A Pages site is public: anyone with
 the address can open it.
 
+**As an app with its own window and icon.** Open the website once, then install it:
+
+- Chrome or Edge: click the install icon at the right of the address bar, or the three-dot menu
+  → Cast, save and share → Install page as app.
+- Safari on a Mac (macOS Sonoma or later): File → Add to Dock.
+- iPhone or iPad: Share → Add to Home Screen.
+
+The installed app keeps a copy of itself, so it opens without a connection, and it picks up
+changes from the website the next time it is online.
+
 A link can point at an arm or a gene: add `#8q` or `#gene-ENSG00000136997` to the address.
 
 ## Files
@@ -26,6 +36,7 @@ A link can point at an arm or a gene: add `#8q` or `#gene-ENSG00000136997` to th
 |---|---|
 | `index.html` | The whole app: layout, styles and code. |
 | `data.js` | The gene table and cytobands, about 2.3 MB. |
+| `manifest.webmanifest`, `sw.js`, `icon-*.png` | Let browsers install the site as an app and open it offline. |
 | `build_data.py` | Rebuilds `data.js` from the atlas tables. Only needed when the data changes. |
 
 ## What needs the internet
